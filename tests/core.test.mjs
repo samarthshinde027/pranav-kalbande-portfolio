@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createStore,validateMessage,validateProject} from '../server/store.mjs';
+import {localAnswer} from '../server/assistant.mjs';
+import {projects} from '../src/projects.mjs';
+test('five existing projects retained',()=>assert.equal(projects.length,5));
+test('project validation and local image restriction',()=>{assert.equal(validateProject(projects[0]).id,projects[0].id);assert.throws(()=>validateProject({...projects[0],image:'https://example.com/image'}))});
+test('message validation',()=>{assert.equal(validateMessage({name:'Test',email:'test@example.com',subject:'Inquiry',message:'A valid test message'}).name,'Test');assert.throws(()=>validateMessage({name:'Test',email:'not-email',subject:'Test',message:'Hello there'}))});
+test('storage persists and serializes changes',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'pk-test-'));try{const store=createStore(dir);assert.equal((await store.read()).projects.length,5);await Promise.all([store.change(d=>d.messages.push({id:'1'})),store.change(d=>d.messages.push({id:'2'}))]);assert.equal((await createStore(dir).read()).messages.length,2)}finally{await fs.rm(dir,{recursive:true,force:true})}});
+test('local assistant uses verified facts',()=>{assert.match(localAnswer('What software does Pranav use?',projects),/AutoCAD/);assert.match(localAnswer('What is his phone number?',projects),/verified/);assert.match(localAnswer('What projects are included?',projects),/Spring Garden/)});
